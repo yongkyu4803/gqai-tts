@@ -1,6 +1,7 @@
 "use client";
 
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { MAX_SPEED, MIN_SPEED, STABILITY_PRESETS } from "@/lib/tts-options";
 import type { TTSModelOption, TTSVoiceSettings as VoiceSettings } from "@/types/tts";
@@ -21,7 +22,7 @@ function RangeSetting({ label, value, defaultValue, min = 0, max = 1, step = 0.0
     <div className="space-y-2">
       <div className="flex items-center justify-between text-sm">
         <span>{label}</span>
-        <output className="tabular-nums">{value === undefined ? "기본" : value.toFixed(2)}</output>
+        <output className="font-mono text-xs tabular-nums text-muted-foreground">{value === undefined ? "기본" : value.toFixed(2)}</output>
       </div>
       <Slider
         thumbLabel={label}
@@ -47,22 +48,24 @@ interface TTSVoiceSettingsProps {
 
 export function TTSVoiceSettings({ model, speed, settings, disabled, onSpeedChange, onChange }: TTSVoiceSettingsProps) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {model.supportsSpeed && (
-        <RangeSetting
-          label="말하기 속도"
-          value={speed}
-          defaultValue={1}
-          min={MIN_SPEED}
-          max={MAX_SPEED}
-          disabled={disabled}
-          onChange={onSpeedChange}
-        />
+        <div className="rounded-panel border border-border px-3 py-3">
+          <RangeSetting
+            label="말하기 속도"
+            value={speed}
+            defaultValue={1}
+            min={MIN_SPEED}
+            max={MAX_SPEED}
+            disabled={disabled}
+            onChange={onSpeedChange}
+          />
+        </div>
       )}
 
-      <details className="rounded-md border border-neutral-300 px-4 py-3 dark:border-neutral-700">
-        <summary className="cursor-pointer text-sm font-medium">보이스 세부 설정</summary>
-        <div className="mt-4 grid gap-5 sm:grid-cols-2">
+      <details className="rounded-panel border border-border">
+        <summary className="gqai-disclosure">보이스 세부 설정</summary>
+        <div className="grid gap-5 border-t border-border-soft px-3 pt-4 sm:grid-cols-2 lg:grid-cols-1">
           {model.stability === "preset" ? (
             <div className="space-y-2">
               <Label htmlFor="tts-stability">안정성</Label>
@@ -70,7 +73,7 @@ export function TTSVoiceSettings({ model, speed, settings, disabled, onSpeedChan
                 id="tts-stability"
                 value={settings.stability ?? ""}
                 disabled={disabled}
-                className="h-9 w-full rounded-md border border-neutral-300 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+                className="gqai-field text-sm"
                 onChange={(event) => onChange({
                   ...settings,
                   stability: event.target.value === "" ? undefined : Number(event.target.value),
@@ -103,7 +106,7 @@ export function TTSVoiceSettings({ model, speed, settings, disabled, onSpeedChan
                 id="tts-speaker-boost"
                 value={settings.use_speaker_boost === undefined ? "" : String(settings.use_speaker_boost)}
                 disabled={disabled}
-                className="h-9 w-full rounded-md border border-neutral-300 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+                className="gqai-field text-sm"
                 onChange={(event) => onChange({
                   ...settings,
                   use_speaker_boost: event.target.value === "" ? undefined : event.target.value === "true",
@@ -116,11 +119,11 @@ export function TTSVoiceSettings({ model, speed, settings, disabled, onSpeedChan
             </div>
           )}
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p>변경한 값은 이번 생성에 적용됩니다.</p>
-          <button type="button" className="underline underline-offset-4 disabled:opacity-50" disabled={disabled} onClick={() => onChange({})}>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 text-sm">
+          <p className="text-muted-foreground">변경한 값은 이번 생성에 적용됩니다.</p>
+          <Button type="button" variant="link" size="sm" className="px-0 underline" disabled={disabled} onClick={() => onChange({})}>
             기본값으로 되돌리기
-          </button>
+          </Button>
         </div>
       </details>
     </div>

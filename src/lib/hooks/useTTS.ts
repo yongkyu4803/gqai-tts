@@ -42,8 +42,6 @@ export function useTTS(onSessionExpired: () => void) {
     if (audio) return () => URL.revokeObjectURL(audio.url);
   }, [audio]);
 
-  const clearError = useCallback(() => setError(null), []);
-
   const generateSpeech = useCallback(async (request: TTSRequest, voiceLabel: string) => {
     if (activeRequest.current) return;
     const controller = new AbortController();
@@ -93,5 +91,5 @@ export function useTTS(onSessionExpired: () => void) {
     }
   }, [onSessionExpired]);
 
-  return { isLoading, error, audio, generateSpeech, clearError };
+  return { isLoading, error, audio, generateSpeech };
 }

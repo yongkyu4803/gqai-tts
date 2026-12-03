@@ -1,50 +1,132 @@
 @import "tailwindcss";
+@import "./gqai-tokens.css";
 
-@theme {
-  /* Warm color scheme - Light mode */
-  --color-background: 30 40% 98%;
-  --color-foreground: 20 80% 10%;
-  --color-card: 0 0% 100%;
-  --color-card-foreground: 20 80% 10%;
-  --color-popover: 0 0% 100%;
-  --color-popover-foreground: 20 80% 10%;
-  --color-primary: 25 90% 48%;
-  --color-primary-foreground: 0 0% 100%;
-  --color-secondary: 35 30% 90%;
-  --color-secondary-foreground: 20 80% 10%;
-  --color-muted: 35 20% 92%;
-  --color-muted-foreground: 25 30% 35%;
-  --color-accent: 40 85% 55%;
-  --color-accent-foreground: 0 0% 100%;
-  --color-destructive: 0 84% 60%;
-  --color-destructive-foreground: 0 0% 100%;
-  --color-border: 30 20% 80%;
-  --color-input: 30 20% 80%;
-  --color-ring: 25 90% 48%;
-  --radius: 0.5rem;
+@theme inline {
+  --font-sans: var(--font-inter), var(--font-noto-kr), var(--gqai-font-sans);
+  --font-brand: var(--font-montserrat), var(--font-sans);
+  --font-mono: var(--gqai-font-mono);
+
+  --color-background: var(--gqai-canvas);
+  --color-foreground: var(--gqai-ink);
+  --color-card: var(--gqai-canvas);
+  --color-card-foreground: var(--gqai-ink);
+  --color-popover: var(--gqai-canvas);
+  --color-popover-foreground: var(--gqai-ink);
+  --color-primary: var(--gqai-primary);
+  --color-primary-deep: var(--gqai-primary-deep);
+  --color-primary-foreground: var(--gqai-ink);
+  --color-secondary: var(--gqai-canvas-soft);
+  --color-secondary-foreground: var(--gqai-ink-secondary);
+  --color-muted: var(--gqai-canvas-soft);
+  --color-muted-foreground: var(--gqai-ink-mute);
+  --color-accent: var(--gqai-accent);
+  --color-accent-foreground: var(--gqai-ink);
+  --color-border: var(--gqai-hairline);
+  --color-border-soft: var(--gqai-hairline-cool);
+  --color-border-strong: var(--gqai-hairline-strong);
+  --color-input: var(--gqai-hairline);
+  --color-ring: var(--gqai-primary-deep);
+  --color-night: var(--gqai-canvas-night);
+  --color-on-night: var(--gqai-on-dark);
+
+  --radius-control: var(--gqai-radius-sm);
+  --radius-panel: var(--gqai-radius-md);
+  --radius-card: var(--gqai-radius-lg);
+  --shadow-gqai: var(--gqai-shadow-1);
 }
 
-@media (prefers-color-scheme: dark) {
-  @theme {
-    /* Warm color scheme - Dark mode */
-    --color-background: 20 15% 12%;
-    --color-foreground: 30 10% 95%;
-    --color-card: 20 15% 18%;
-    --color-card-foreground: 30 10% 95%;
-    --color-popover: 20 15% 18%;
-    --color-popover-foreground: 30 10% 95%;
-    --color-primary: 30 85% 55%;
-    --color-primary-foreground: 20 20% 10%;
-    --color-secondary: 25 15% 25%;
-    --color-secondary-foreground: 30 10% 95%;
-    --color-muted: 25 12% 22%;
-    --color-muted-foreground: 30 10% 65%;
-    --color-accent: 40 80% 50%;
-    --color-accent-foreground: 30 10% 95%;
-    --color-destructive: 0 75% 55%;
-    --color-destructive-foreground: 30 10% 95%;
-    --color-border: 25 15% 30%;
-    --color-input: 25 15% 30%;
-    --color-ring: 30 85% 55%;
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--gqai-canvas);
+    color: var(--gqai-ink);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  :where(a, button, input, textarea, select, summary, audio, [tabindex]):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+}
+
+@utility gqai-container {
+  width: 100%;
+  max-width: var(--gqai-content-max);
+  margin-inline: auto;
+  padding-inline: 20px;
+
+  @media (width >= 768px) {
+    padding-inline: 24px;
+  }
+}
+
+@utility gqai-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--gqai-hairline);
+  border-radius: var(--gqai-radius-sm);
+  background: var(--gqai-canvas);
+  color: var(--gqai-ink);
+  padding: 8px 12px;
+  transition: border-color 150ms ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--gqai-hairline-strong);
+  }
+
+  &:focus-visible {
+    border-color: var(--gqai-primary-deep);
+  }
+
+  &[aria-invalid="true"] {
+    border-color: var(--gqai-ink-mute);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    background: var(--gqai-canvas-soft);
+    color: var(--gqai-ink-mute);
+  }
+}
+
+@utility gqai-disclosure {
+  display: flex;
+  min-height: 44px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: var(--gqai-radius-sm);
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:hover {
+    background: var(--gqai-canvas-soft);
+  }
+
+  &::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-right: 3px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  details[open] > &::after {
+    transform: translateY(2px) rotate(225deg);
   }
 }
