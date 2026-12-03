@@ -1,35 +1,28 @@
 # 한국어 TTS (Text-to-Speech) 애플리케이션
 
-Next.js와 OpenAI TTS API를 활용한 한국어 텍스트 음성 변환 서비스입니다.
+Next.js와 ElevenLabs API를 활용한 한국어 텍스트 음성 변환 서비스입니다.
 
 ## 주요 기능
 
 - ✨ 한국어 텍스트를 자연스러운 음성으로 변환
-- 🎙️ 6가지 보이스 옵션 (Alloy, Echo, Fable, Onyx, Nova, Shimmer)
-- 🎵 다양한 오디오 포맷 지원 (MP3, Opus, AAC, FLAC, WAV, PCM)
-- 🚀 두 가지 모델 선택 (TTS-1: 저지연, TTS-1 HD: 고품질)
+- 🎙️ ElevenLabs 기본 보이스와 My Voices에 추가한 공개 라이브러리 보이스 선택
+- 🎵 MP3, Opus, WAV 재생 및 다운로드, PCM 다운로드
+- 🚀 Eleven v4 Turbo, Flash v2.5, Eleven v4 모델 선택
 - 📥 생성된 음성 다운로드
 - 📜 최근 생성 이력 (최대 5개)
-- 🔄 자동 재시도 기능 (최대 3회)
 - 🌐 반응형 디자인
 
 ## 시작하기
 
 ### 1. 환경 변수 설정
 
-`.env.local.example` 파일을 복사하여 `.env.local` 파일을 생성하고 OpenAI API 키를 설정하세요:
+`.env.local.example`을 복사해 `.env.local`을 만듭니다.
 
 ```bash
 cp .env.local.example .env.local
 ```
 
-`.env.local` 파일에 API 키를 입력:
-
-```env
-OPENAI_API_KEY=your_openai_api_key_here
-```
-
-OpenAI API 키는 [OpenAI Platform](https://platform.openai.com/api-keys)에서 발급받을 수 있습니다.
+`ELEVENLABS_API_KEY`에는 Text to Speech 권한과 Voices 읽기 권한이 있는 키를 입력합니다. 앱에 로그인할 때 사용할 비밀번호는 `APP_PASSWORD`에 설정합니다. [ElevenLabs API 키 설정](https://elevenlabs.io/app/developers/api-keys)
 
 ### 2. 의존성 설치
 
@@ -47,13 +40,10 @@ npm run dev
 
 ## 사용 방법
 
-1. **텍스트 입력**: 한국어 텍스트를 입력 영역에 작성합니다 (최대 4096자)
-2. **옵션 선택**:
-   - 모델: TTS-1 (빠름) 또는 TTS-1 HD (고품질)
-   - 보이스: 6가지 음성 중 선택
-   - 포맷: 원하는 오디오 포맷 선택
-3. **생성**: "음성 생성" 버튼 클릭
-4. **재생/다운로드**: 생성된 음성을 바로 재생하거나 다운로드
+1. 최대 4096자의 한국어 텍스트를 입력합니다.
+2. 모델, 보이스, 포맷을 선택합니다. 기본 모델은 Eleven v4 Turbo입니다. 한국어 보이스는 목록 위에 표시됩니다.
+3. 말하기 속도를 조절하려면 Flash v2.5에서 0.7~1.2배를 선택합니다.
+4. **음성 생성**을 눌러 결과를 재생하거나 다운로드합니다.
 
 ## 기술 스택
 
@@ -61,7 +51,7 @@ npm run dev
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
 - **UI Components**: shadcn/ui
-- **API**: OpenAI TTS API
+- **API**: ElevenLabs Text to Speech API
 - **Icons**: Lucide React
 
 ## 프로젝트 구조
@@ -92,32 +82,30 @@ src/
 
 ### POST /api/tts
 
-텍스트를 음성으로 변환합니다.
+한국어 텍스트를 음성으로 변환합니다. `voice`는 `GET /api/voices`에서 받은 보이스 ID입니다. 모델과 포맷을 생략하면 Eleven v4 Turbo와 MP3를 사용합니다.
 
-**요청 본문**:
 ```json
 {
   "text": "안녕하세요",
-  "model": "tts-1",
-  "voice": "alloy",
+  "model": "eleven_v4_turbo",
+  "voice": "<voice_id>",
   "format": "mp3"
 }
 ```
 
-**응답**: 오디오 바이너리 스트림
+응답은 선택한 포맷의 오디오 바이너리입니다. `speed`는 Flash v2.5에서 조절할 수 있습니다.
 
 ### GET /api/voices
 
-사용 가능한 보이스 목록을 반환합니다.
+계정의 기본 보이스와 My Voices에 추가한 공개 라이브러리 보이스를 반환합니다.
 
-**응답**:
 ```json
 {
   "voices": [
     {
-      "value": "alloy",
-      "label": "Alloy",
-      "description": "중성적이고 균형잡힌 목소리"
+      "value": "<voice_id>",
+      "label": "<voice_name>",
+      "korean": true
     }
   ]
 }
@@ -126,7 +114,7 @@ src/
 ## 제한 사항
 
 - 최대 텍스트 길이: 4096자
-- OpenAI API 사용량 제한 적용
+- 보이스와 오디오 포맷 이용 범위는 ElevenLabs 플랜에 따라 달라집니다.
 
 ## 라이선스
 

@@ -1,136 +1,114 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
+import { elevenLabsFetch } from "@/lib/elevenlabs";
+import {
+  AUDIO_FORMATS,
+  DEFAULT_FORMAT,
+  DEFAULT_MODEL,
+  MAX_SPEED,
+  MAX_TEXT_LENGTH,
+  MIN_SPEED,
+  TTS_MODELS,
+} from "@/lib/tts-options";
 import type { TTSRequest } from "@/types/tts";
 
-// Use Node.js runtime for environment variables
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function errorResponse(error: string, status: number) {
+  return NextResponse.json({ error }, { status });
+}
+
 export async function POST(request: NextRequest) {
+  const body: Partial<TTSRequest> | null = await request.json().catch(() => null);
+  const { text, voice, model = DEFAULT_MODEL, format = DEFAULT_FORMAT, speed = 1 } = body ?? {};
+
+  if (typeof text !== "string" || !text.trim()) {
+    return errorResponse("텍스트를 입력해 주세요.", 400);
+  }
+
+  if (text.length > MAX_TEXT_LENGTH) {
+    return errorResponse(`텍스트는 최대 ${MAX_TEXT_LENGTH}자까지 입력할 수 있습니다.`, 400);
+  }
+
+  if (typeof model !== "string" || !Object.hasOwn(TTS_MODELS, model)) {
+    return errorResponse("지원되는 모델을 선택해 주세요.", 400);
+  }
+
+  if (typeof voice !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(voice)) {
+    return errorResponse("유효한 ElevenLabs 보이스를 선택해 주세요.", 400);
+  }
+
+  if (typeof format !== "string" || !Object.hasOwn(AUDIO_FORMATS, format)) {
+    return errorResponse("지원되는 오디오 포맷을 선택해 주세요.", 400);
+  }
+
+  if (!Number.isFinite(speed) || speed < MIN_SPEED || speed > MAX_SPEED) {
+    return errorResponse(`속도는 ${MIN_SPEED}에서 ${MAX_SPEED} 사이여야 합니다.`, 400);
+  }
+
+  const { supportsSpeed } = TTS_MODELS[model];
+  if (!supportsSpeed && speed !== 1) {
+    return errorResponse("말하기 속도는 Eleven Flash v2.5에서 조절할 수 있습니다.", 400);
+  }
+
+  const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+  if (!apiKey) {
+    return errorResponse("ElevenLabs API 키가 설정되지 않았습니다.", 503);
+  }
+
+  const { outputFormat, mimeType } = AUDIO_FORMATS[format];
+  const timeout = AbortSignal.timeout(60_000);
+
   try {
-    const body: TTSRequest = await request.json();
-    const { text, model, voice, format = "mp3", speed = 1.0 } = body;
+    const response = await elevenLabsFetch(
+      `/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=${outputFormat}`,
+      apiKey,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: mimeType },
+        body: JSON.stringify({
+          text,
+          model_id: model,
+          language_code: "ko",
+          ...(supportsSpeed ? { voice_settings: { speed } } : {}),
+        }),
+        signal: AbortSignal.any([request.signal, timeout]),
+      }
+    );
 
-    // Validation
-    if (!text || text.trim().length === 0) {
-      return NextResponse.json(
-        { error: "텍스트를 입력해주세요." },
-        { status: 400 }
-      );
-    }
+    if (!response.ok) {
+      await response.body?.cancel();
 
-    if (text.length > 4096) {
-      return NextResponse.json(
-        { error: "텍스트는 최대 4096자까지 입력 가능합니다." },
-        { status: 400 }
-      );
-    }
-
-    if (speed < 0.25 || speed > 4.0) {
-      return NextResponse.json(
-        { error: "속도는 0.25에서 4.0 사이여야 합니다." },
-        { status: 400 }
-      );
-    }
-
-    const apiKey = process.env.OPENAI_API_KEY;
-
-    if (!apiKey) {
-      console.error("Environment variable OPENAI_API_KEY is not set");
-      console.error("Available env vars:", Object.keys(process.env).filter(k => k.includes('OPENAI')));
-      return NextResponse.json(
-        { error: "OpenAI API 키가 설정되지 않았습니다. Vercel 환경변수를 확인해주세요." },
-        { status: 500 }
-      );
-    }
-
-    // Log API key info for debugging
-    console.log("API Key length:", apiKey.length);
-    console.log("API Key prefix:", apiKey.substring(0, 7) + "...");
-    console.log("API Key suffix:", "..." + apiKey.substring(apiKey.length - 4));
-
-    // Initialize OpenAI client
-    const openai = new OpenAI({
-      apiKey: apiKey,
-    });
-
-    // Call OpenAI TTS API with retry logic
-    let lastError: any = null;
-    const maxRetries = 3;
-
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        console.log(`TTS API call attempt ${attempt}/${maxRetries}`);
-
-        const mp3 = await openai.audio.speech.create({
-          model,
-          voice,
-          input: text,
-          response_format: format,
-          speed,
-        });
-
-        console.log(`TTS API call succeeded on attempt ${attempt}`);
-
-        const buffer = Buffer.from(await mp3.arrayBuffer());
-
-        // Return audio stream
-        return new NextResponse(buffer, {
-          headers: {
-            "Content-Type": `audio/${format}`,
-            "Content-Length": buffer.length.toString(),
-          },
-        });
-      } catch (error: any) {
-        lastError = error;
-        console.error(`TTS API attempt ${attempt} failed:`, {
-          status: error?.status,
-          code: error?.code,
-          type: error?.type,
-          message: error?.message,
-        });
-
-        // Retry even for 401 errors (OpenAI has intermittent auth issues)
-        if (attempt < maxRetries) {
-          const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000);
-          console.log(`Retrying after ${delay}ms... (${maxRetries - attempt} retries left)`);
-          await new Promise(resolve => setTimeout(resolve, delay));
-        } else {
-          console.error(`All ${maxRetries} attempts failed`);
-        }
+      switch (response.status) {
+        case 401:
+        case 403:
+          return errorResponse("ElevenLabs API 키와 보이스 사용 권한을 확인해 주세요.", 403);
+        case 402:
+          return errorResponse("ElevenLabs 플랜과 잔여 크레딧을 확인해 주세요.", 402);
+        case 400:
+        case 404:
+        case 422:
+          return errorResponse("ElevenLabs에서 사용할 수 있는 보이스와 오디오 포맷을 확인해 주세요.", 400);
+        case 429:
+          return errorResponse("ElevenLabs 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.", 429);
+        default:
+          console.error("ElevenLabs speech error", response.status);
+          return errorResponse("ElevenLabs 음성 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.", 502);
       }
     }
 
-    // If we get here, all retries failed
-    throw lastError;
-  } catch (error: any) {
-    console.error("TTS API Error:", error);
-
-    // Handle OpenAI API errors
-    if (error?.status === 401) {
-      return NextResponse.json(
-        { error: "OpenAI API 키가 유효하지 않습니다." },
-        { status: 401 }
-      );
+    if (!response.body) {
+      return errorResponse("ElevenLabs에서 오디오를 반환하지 않았습니다.", 502);
     }
 
-    if (error?.status === 429) {
-      return NextResponse.json(
-        { error: "요청 한도를 초과했습니다. 잠시 후 다시 시도해주세요." },
-        { status: 429 }
-      );
+    return new NextResponse(response.body, {
+      headers: { "Content-Type": mimeType, "Cache-Control": "no-store" },
+    });
+  } catch {
+    if (timeout.aborted) {
+      return errorResponse("음성 생성 시간이 초과됐습니다. 텍스트를 줄여 다시 시도해 주세요.", 504);
     }
 
-    if (error?.status >= 500) {
-      return NextResponse.json(
-        { error: "OpenAI 서비스에 일시적인 문제가 발생했습니다." },
-        { status: 503 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: "음성 생성 중 오류가 발생했습니다." },
-      { status: 500 }
-    );
+    return errorResponse("ElevenLabs에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.", 502);
   }
 }

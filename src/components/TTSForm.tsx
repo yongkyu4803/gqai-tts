@@ -14,49 +14,74 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Loader2, Mic } from "lucide-react";
-import type { TTSModel, TTSVoice, AudioFormat } from "@/types/tts";
+import {
+  AUDIO_FORMATS,
+  DEFAULT_FORMAT,
+  DEFAULT_MODEL,
+  MAX_SPEED,
+  MAX_TEXT_LENGTH,
+  MIN_SPEED,
+  TTS_MODELS,
+} from "@/lib/tts-options";
+import type { AudioFormat, TTSModel, TTSRequest, VoiceOption } from "@/types/tts";
 
 interface TTSFormProps {
-  onSubmit: (data: {
-    text: string;
-    model: TTSModel;
-    voice: TTSVoice;
-    format: AudioFormat;
-    speed: number;
-  }) => void;
+  onSubmit: (data: TTSRequest, voiceLabel: string) => void;
   isLoading: boolean;
-}
-
-interface VoiceOption {
-  value: TTSVoice;
-  label: string;
-  description: string;
 }
 
 export function TTSForm({ onSubmit, isLoading }: TTSFormProps) {
   const [text, setText] = useState("");
-  const [model, setModel] = useState<TTSModel>("tts-1");
-  const [voice, setVoice] = useState<TTSVoice>("alloy");
-  const [format, setFormat] = useState<AudioFormat>("mp3");
+  const [model, setModel] = useState<TTSModel>(DEFAULT_MODEL);
+  const [voice, setVoice] = useState("");
+  const [format, setFormat] = useState<AudioFormat>(DEFAULT_FORMAT);
   const [speed, setSpeed] = useState(1.0);
   const [voices, setVoices] = useState<VoiceOption[]>([]);
+  const [voiceError, setVoiceError] = useState("");
 
   useEffect(() => {
-    fetch("/api/voices")
-      .then((res) => res.json())
-      .then((data) => setVoices(data.voices))
-      .catch((error) => console.error("Failed to load voices:", error));
+    const controller = new AbortController();
+
+    async function loadVoices() {
+      try {
+        const response = await fetch("/api/voices", { signal: controller.signal });
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          setVoiceError(data.error || "보이스를 불러오지 못했습니다.");
+          return;
+        }
+
+        const options: VoiceOption[] = data.voices;
+        if (options.length === 0) {
+          setVoiceError("ElevenLabs의 My Voices에 사용할 보이스를 추가해 주세요.");
+          return;
+        }
+
+        setVoices(options);
+      } catch {
+        if (!controller.signal.aborted) setVoiceError("보이스를 불러오지 못했습니다. 새로고침해 주세요.");
+      }
+    }
+
+    void loadVoices();
+    return () => controller.abort();
   }, []);
+
+  const charCount = text.length;
+  const isOverLimit = charCount > MAX_TEXT_LENGTH;
+  const supportsSpeed = TTS_MODELS[model].supportsSpeed;
+  const selectedVoice = voices.find((option) => option.value === voice) ?? voices[0];
+  const canSubmit = !isLoading && Boolean(text.trim()) && !isOverLimit && Boolean(selectedVoice);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (text.trim()) {
-      onSubmit({ text, model, voice, format, speed });
-    }
+    if (!canSubmit || !selectedVoice) return;
+    onSubmit(
+      { text, model, voice: selectedVoice.value, format, speed: supportsSpeed ? speed : 1 },
+      selectedVoice.label
+    );
   };
-
-  const charCount = text.length;
-  const isOverLimit = charCount > 4096;
 
   return (
     <Card className="p-6">
@@ -69,7 +94,7 @@ export function TTSForm({ onSubmit, isLoading }: TTSFormProps) {
                 isOverLimit ? "text-destructive" : "text-muted-foreground"
               }`}
             >
-              {charCount} / 4096
+              {charCount} / {MAX_TEXT_LENGTH}
             </span>
           </div>
           <Textarea
@@ -94,8 +119,9 @@ export function TTSForm({ onSubmit, isLoading }: TTSFormProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="tts-1">TTS-1 (저지연)</SelectItem>
-                <SelectItem value="tts-1-hd">TTS-1 HD (고품질)</SelectItem>
+                {Object.entries(TTS_MODELS).map(([value, option]) => (
+                  <SelectItem key={value} value={value}>{option.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -103,17 +129,17 @@ export function TTSForm({ onSubmit, isLoading }: TTSFormProps) {
           <div className="space-y-2">
             <Label htmlFor="voice">보이스</Label>
             <Select
-              value={voice}
-              onValueChange={(value) => setVoice(value as TTSVoice)}
-              disabled={isLoading}
+              value={selectedVoice?.value ?? ""}
+              onValueChange={setVoice}
+              disabled={isLoading || voices.length === 0}
             >
               <SelectTrigger id="voice">
-                <SelectValue />
+                <SelectValue placeholder={voiceError ? "보이스 없음" : "불러오는 중..."} />
               </SelectTrigger>
               <SelectContent>
                 {voices.map((v) => (
                   <SelectItem key={v.value} value={v.value}>
-                    {v.label} - {v.description}
+                    {v.label}{v.korean ? " · 한국어" : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -131,72 +157,75 @@ export function TTSForm({ onSubmit, isLoading }: TTSFormProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="mp3">MP3</SelectItem>
-                <SelectItem value="opus">Opus</SelectItem>
-                <SelectItem value="aac">AAC</SelectItem>
-                <SelectItem value="flac">FLAC</SelectItem>
-                <SelectItem value="wav">WAV</SelectItem>
-                <SelectItem value="pcm">PCM</SelectItem>
+                {Object.entries(AUDIO_FORMATS).map(([value, option]) => (
+                  <SelectItem key={value} value={value}>{option.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
         </div>
 
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="speed">속도</Label>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSpeed(0.75)}
-                disabled={isLoading}
-                className="h-7 text-xs"
-              >
-                느리게
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSpeed(1.0)}
-                disabled={isLoading}
-                className="h-7 text-xs"
-              >
-                보통
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSpeed(1.5)}
-                disabled={isLoading}
-                className="h-7 text-xs"
-              >
-                빠르게
-              </Button>
-              <span className="text-sm font-medium min-w-[3rem] text-right">
-                {speed.toFixed(2)}x
-              </span>
+        {voiceError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{voiceError}</p>}
+
+        {supportsSpeed ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="speed">속도</Label>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSpeed(0.75)}
+                  disabled={isLoading}
+                  className="h-7 text-xs"
+                >
+                  느리게
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSpeed(1.0)}
+                  disabled={isLoading}
+                  className="h-7 text-xs"
+                >
+                  보통
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSpeed(MAX_SPEED)}
+                  disabled={isLoading}
+                  className="h-7 text-xs"
+                >
+                  빠르게
+                </Button>
+                <span className="text-sm font-medium min-w-[3rem] text-right">
+                  {speed.toFixed(2)}x
+                </span>
+              </div>
             </div>
+            <Slider
+              id="speed"
+              min={MIN_SPEED}
+              max={MAX_SPEED}
+              step={0.05}
+              value={[speed]}
+              onValueChange={(value) => setSpeed(value[0])}
+              disabled={isLoading}
+              className="w-full"
+            />
           </div>
-          <Slider
-            id="speed"
-            min={0.25}
-            max={4.0}
-            step={0.25}
-            value={[speed]}
-            onValueChange={(value) => setSpeed(value[0])}
-            disabled={isLoading}
-            className="w-full"
-          />
-        </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">말하기 속도는 Eleven Flash v2.5에서 조절할 수 있습니다.</p>
+        )}
 
         <Button
           type="submit"
           className="w-full"
-          disabled={isLoading || !text.trim() || isOverLimit}
+          disabled={!canSubmit}
           size="lg"
         >
           {isLoading ? (

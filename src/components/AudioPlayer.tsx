@@ -4,13 +4,14 @@ import { useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Download, Volume2 } from "lucide-react";
+import type { AudioFormat } from "@/types/tts";
 
 interface AudioPlayerProps {
   audioUrl: string;
-  filename?: string;
+  format: AudioFormat;
 }
 
-export function AudioPlayer({ audioUrl, filename = "speech.mp3" }: AudioPlayerProps) {
+export function AudioPlayer({ audioUrl, format }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export function AudioPlayer({ audioUrl, filename = "speech.mp3" }: AudioPlayerPr
   const handleDownload = () => {
     const link = document.createElement("a");
     link.href = audioUrl;
-    link.download = filename;
+    link.download = `speech.${format}`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -39,14 +40,13 @@ export function AudioPlayer({ audioUrl, filename = "speech.mp3" }: AudioPlayerPr
           <h3 className="font-semibold">생성된 음성</h3>
         </div>
 
-        <audio
-          ref={audioRef}
-          controls
-          className="w-full"
-          src={audioUrl}
-        >
-          Your browser does not support the audio element.
-        </audio>
+        {format === "pcm" ? (
+          <p className="text-sm text-muted-foreground">PCM은 다운로드용 오디오입니다.</p>
+        ) : (
+          <audio ref={audioRef} controls className="w-full" src={audioUrl}>
+            브라우저에서 오디오 재생을 지원하지 않습니다.
+          </audio>
+        )}
 
         <Button onClick={handleDownload} variant="outline" className="w-full">
           <Download className="mr-2 h-4 w-4" />

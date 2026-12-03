@@ -1,112 +1,87 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import type { TTSRequest, TTSHistoryItem, TTSError } from "@/types/tts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DEFAULT_FORMAT } from "@/lib/tts-options";
+import type { AudioFormat, TTSHistoryItem, TTSRequest } from "@/types/tts";
 
-interface UseTTSReturn {
-  isLoading: boolean;
-  error: TTSError | null;
-  audioUrl: string | null;
-  generateSpeech: (request: TTSRequest) => Promise<void>;
-  clearError: () => void;
-  clearAudio: () => void;
+interface GeneratedAudio {
+  url: string;
+  format: AudioFormat;
 }
 
-const MAX_RETRIES = 3;
-const RETRY_DELAY = 1000;
+function saveHistory(request: TTSRequest, voiceLabel: string, format: AudioFormat) {
+  try {
+    const stored = JSON.parse(localStorage.getItem("tts-history") || "[]");
+    const history = Array.isArray(stored) ? stored : [];
+    const item: TTSHistoryItem = {
+      id: Date.now().toString(),
+      text: request.text.substring(0, 100),
+      model: request.model,
+      voice: request.voice,
+      voiceLabel,
+      format,
+      speed: request.speed ?? 1,
+      createdAt: new Date().toISOString(),
+    };
 
-export function useTTS(): UseTTSReturn {
+    localStorage.setItem("tts-history", JSON.stringify([item, ...history].slice(0, 5)));
+  } catch {
+    // Playback and download remain available when browser storage is unavailable.
+  }
+}
+
+export function useTTS() {
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<TTSError | null>(null);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [audio, setAudio] = useState<GeneratedAudio | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => activeRequest.current?.abort(), []);
+
+  useEffect(() => {
+    if (audio) return () => URL.revokeObjectURL(audio.url);
+  }, [audio]);
 
   const clearError = useCallback(() => setError(null), []);
-  const clearAudio = useCallback(() => {
-    if (audioUrl) {
-      URL.revokeObjectURL(audioUrl);
-    }
-    setAudioUrl(null);
-  }, [audioUrl]);
 
-  const generateSpeech = useCallback(
-    async (request: TTSRequest) => {
-      setIsLoading(true);
-      setError(null);
-      clearAudio();
+  const generateSpeech = useCallback(async (request: TTSRequest, voiceLabel: string) => {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setIsLoading(true);
+    setError(null);
 
-      let lastError: TTSError | null = null;
+    try {
+      const response = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      });
 
-      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-        try {
-          const response = await fetch("/api/tts", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(request),
-          });
-
-          if (!response.ok) {
-            const errorData = await response.json();
-            throw {
-              message: errorData.error || "음성 생성에 실패했습니다.",
-              status: response.status,
-            };
-          }
-
-          const blob = await response.blob();
-          const url = URL.createObjectURL(blob);
-          setAudioUrl(url);
-
-          // Save to history
-          const historyItem: TTSHistoryItem = {
-            id: Date.now().toString(),
-            text: request.text.substring(0, 100),
-            model: request.model,
-            voice: request.voice,
-            format: request.format || "mp3",
-            speed: request.speed || 1.0,
-            createdAt: new Date().toISOString(),
-            audioUrl: url,
-          };
-
-          const history = JSON.parse(
-            localStorage.getItem("tts-history") || "[]"
-          );
-          const newHistory = [historyItem, ...history].slice(0, 5);
-          localStorage.setItem("tts-history", JSON.stringify(newHistory));
-
-          setIsLoading(false);
-          return;
-        } catch (err: any) {
-          lastError = err;
-
-          // Don't retry on client errors (400-499) except 429
-          if (err.status && err.status >= 400 && err.status < 500 && err.status !== 429) {
-            break;
-          }
-
-          // Wait before retry
-          if (attempt < MAX_RETRIES - 1) {
-            await new Promise((resolve) =>
-              setTimeout(resolve, RETRY_DELAY * Math.pow(2, attempt))
-            );
-          }
-        }
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        setError(body?.error || "음성 생성에 실패했습니다.");
+        return;
       }
 
-      setError(lastError || { message: "음성 생성에 실패했습니다." });
-      setIsLoading(false);
-    },
-    [clearAudio]
-  );
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      if (!blob.size) {
+        setError("생성된 오디오가 비어 있습니다. 다시 시도해 주세요.");
+        return;
+      }
 
-  return {
-    isLoading,
-    error,
-    audioUrl,
-    generateSpeech,
-    clearError,
-    clearAudio,
-  };
+      const format = request.format ?? DEFAULT_FORMAT;
+      setAudio({ url: URL.createObjectURL(blob), format });
+      saveHistory(request, voiceLabel, format);
+    } catch {
+      if (!controller.signal.aborted) setError("음성 생성에 실패했습니다. 다시 시도해 주세요.");
+    } finally {
+      activeRequest.current = null;
+      if (!controller.signal.aborted) setIsLoading(false);
+    }
+  }, []);
+
+  return { isLoading, error, audio, generateSpeech, clearError };
 }

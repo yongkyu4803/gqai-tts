@@ -1,47 +1,67 @@
 import { NextResponse } from "next/server";
-import type { TTSVoice } from "@/types/tts";
+import { elevenLabsFetch } from "@/lib/elevenlabs";
+import type { VoiceOption } from "@/types/tts";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-interface VoiceOption {
-  value: TTSVoice;
-  label: string;
-  description: string;
+interface ElevenLabsVoice {
+  voice_id: string;
+  name: string;
+  category: string;
+  labels?: Record<string, string>;
+  sharing?: { status?: string; public_owner_id?: string } | null;
+  verified_languages?: { language: string }[];
 }
 
-const voices: VoiceOption[] = [
-  {
-    value: "alloy",
-    label: "Alloy",
-    description: "중성적이고 균형잡힌 목소리",
-  },
-  {
-    value: "echo",
-    label: "Echo",
-    description: "남성적이고 차분한 목소리",
-  },
-  {
-    value: "fable",
-    label: "Fable",
-    description: "영국식 억양의 남성 목소리",
-  },
-  {
-    value: "onyx",
-    label: "Onyx",
-    description: "깊고 권위있는 남성 목소리",
-  },
-  {
-    value: "nova",
-    label: "Nova",
-    description: "활기차고 젊은 여성 목소리",
-  },
-  {
-    value: "shimmer",
-    label: "Shimmer",
-    description: "부드럽고 따뜻한 여성 목소리",
-  },
-];
+interface ElevenLabsVoicePage {
+  voices: ElevenLabsVoice[];
+  has_more: boolean;
+  next_page_token?: string | null;
+}
 
 export async function GET() {
-  return NextResponse.json({ voices });
+  const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+  if (!apiKey) {
+    return NextResponse.json({ error: "ElevenLabs API 키가 설정되지 않았습니다." }, { status: 503 });
+  }
+
+  try {
+    const options: VoiceOption[] = [];
+    const params = new URLSearchParams({ page_size: "100" });
+    const signal = AbortSignal.timeout(10_000);
+
+    while (true) {
+      const response = await elevenLabsFetch(`/v2/voices?${params}`, apiKey, { signal });
+
+      if (!response.ok) {
+        await response.body?.cancel();
+        if (response.status === 401 || response.status === 403) {
+          return NextResponse.json({ error: "ElevenLabs API 키에 보이스 읽기 권한이 필요합니다." }, { status: 403 });
+        }
+
+        throw new Error("Voice list request failed");
+      }
+
+      const page: ElevenLabsVoicePage = await response.json();
+      for (const voice of page.voices) {
+        const isLibraryVoice = voice.sharing?.status === "copied" && voice.sharing.public_owner_id;
+        if (voice.category !== "premade" && !isLibraryVoice) continue;
+
+        options.push({
+          value: voice.voice_id,
+          label: voice.name,
+          korean: voice.labels?.language === "ko" || Boolean(voice.verified_languages?.some(({ language }) => language === "ko")),
+        });
+      }
+
+      if (!page.has_more || !page.next_page_token || page.next_page_token === params.get("next_page_token")) break;
+      params.set("next_page_token", page.next_page_token);
+    }
+
+    const voices = options.sort((left, right) => Number(right.korean) - Number(left.korean));
+    return NextResponse.json({ voices }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ error: "ElevenLabs 보이스를 불러오지 못했습니다. 잠시 후 새로고침해 주세요." }, { status: 502 });
+  }
 }

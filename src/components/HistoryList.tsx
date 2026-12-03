@@ -11,9 +11,11 @@ export function HistoryList() {
 
   useEffect(() => {
     const loadHistory = () => {
-      const stored = localStorage.getItem("tts-history");
-      if (stored) {
-        setHistory(JSON.parse(stored));
+      try {
+        const stored = JSON.parse(localStorage.getItem("tts-history") || "[]");
+        setHistory(Array.isArray(stored) ? stored : []);
+      } catch {
+        setHistory([]);
       }
     };
 
@@ -59,7 +61,7 @@ export function HistoryList() {
                   {item.model}
                 </Badge>
                 <Badge variant="outline" className="text-xs">
-                  {item.voice}
+                  {item.voiceLabel ?? item.voice}
                 </Badge>
                 <Badge variant="outline" className="text-xs">
                   {item.format.toUpperCase()}

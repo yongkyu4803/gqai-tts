@@ -11,7 +11,7 @@ import { Sparkles } from "lucide-react";
 
 export default function Home() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const { isLoading, error, audioUrl, generateSpeech, clearError } = useTTS();
+  const { isLoading, error, audio, generateSpeech, clearError } = useTTS();
 
   useEffect(() => {
     // Check if user is already authenticated (from session storage)
@@ -23,7 +23,7 @@ export default function Home() {
 
   useEffect(() => {
     if (error) {
-      toast.error(error.message);
+      toast.error(error);
       clearError();
     }
   }, [error, clearError]);
@@ -58,9 +58,9 @@ export default function Home() {
           <TTSForm onSubmit={generateSpeech} isLoading={isLoading} />
 
           {/* Audio Player */}
-          {audioUrl && (
+          {audio && (
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <AudioPlayer audioUrl={audioUrl} />
+              <AudioPlayer audioUrl={audio.url} format={audio.format} />
             </div>
           )}
 

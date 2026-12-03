@@ -1,30 +1,29 @@
-export type TTSModel = "tts-1" | "tts-1-hd";
+import type { AUDIO_FORMATS, TTS_MODELS } from "@/lib/tts-options";
 
-export type TTSVoice = "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer";
+export type TTSModel = keyof typeof TTS_MODELS;
+export type AudioFormat = keyof typeof AUDIO_FORMATS;
 
-export type AudioFormat = "mp3" | "opus" | "aac" | "flac" | "wav" | "pcm";
+export interface VoiceOption {
+  value: string;
+  label: string;
+  korean: boolean;
+}
 
 export interface TTSRequest {
   text: string;
   model: TTSModel;
-  voice: TTSVoice;
+  voice: string;
   format?: AudioFormat;
-  speed?: number; // 0.25 to 4.0, default 1.0
+  speed?: number;
 }
 
 export interface TTSHistoryItem {
   id: string;
   text: string;
-  model: TTSModel;
-  voice: TTSVoice;
-  format: AudioFormat;
+  model: string;
+  voice: string;
+  voiceLabel?: string;
+  format: string;
   speed: number;
   createdAt: string;
-  audioUrl?: string;
-}
-
-export interface TTSError {
-  message: string;
-  code?: string;
-  status?: number;
 }
