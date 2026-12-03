@@ -13,6 +13,7 @@ import {
   SelectGroup,
   SelectItem,
   SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -89,6 +90,10 @@ export function TTSForm({ onSubmit, onSessionExpired, isLoading, generationError
 
   const models = catalog?.models ?? [];
   const formats = OUTPUT_FORMATS.filter((output) => catalog?.formats.includes(output.id));
+  const voiceGroups = [
+    { label: "한국어 보이스", options: voices.filter((option) => option.korean) },
+    { label: "기타 보이스", options: voices.filter((option) => !option.korean) },
+  ].filter((group) => group.options.length > 0);
   const selectedModel = models.find((option) => option.value === model) ?? models[0];
   const selectedVoice = voices.find((option) => option.value === voice) ?? voices[0];
   const selectedFormat = formats.find((output) => output.id === format) ?? formats[0];
@@ -167,15 +172,23 @@ export function TTSForm({ onSubmit, onSessionExpired, isLoading, generationError
 
           <div className="min-w-0 space-y-2">
             <Label htmlFor="voice">보이스</Label>
-            <Select value={selectedVoice?.value ?? ""} onValueChange={setVoice} disabled={isLoading || !selectedVoice}>
+            <Select
+              value={selectedVoice?.value ?? ""}
+              onValueChange={(value) => { if (value) setVoice(value); }}
+              disabled={isLoading || !selectedVoice}
+            >
               <SelectTrigger id="voice">
                 <SelectValue placeholder={loadError && !isRetrying ? "보이스 없음" : "보이스 불러오는 중…"} />
               </SelectTrigger>
               <SelectContent>
-                {voices.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}{option.korean ? " · 한국어" : ""}
-                  </SelectItem>
+                {voiceGroups.map((group, index) => (
+                  <SelectGroup key={group.label}>
+                    {index > 0 && <SelectSeparator />}
+                    <SelectLabel>{group.label}</SelectLabel>
+                    {group.options.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    ))}
+                  </SelectGroup>
                 ))}
               </SelectContent>
             </Select>
@@ -183,7 +196,11 @@ export function TTSForm({ onSubmit, onSessionExpired, isLoading, generationError
 
           <div className="min-w-0 space-y-2">
             <Label htmlFor="format">포맷 및 품질</Label>
-            <Select value={selectedFormat?.id ?? ""} onValueChange={setFormat} disabled={isLoading || !selectedFormat}>
+            <Select
+              value={selectedFormat?.id ?? ""}
+              onValueChange={(value) => { if (value) setFormat(value); }}
+              disabled={isLoading || !selectedFormat}
+            >
               <SelectTrigger id="format">
                 <SelectValue placeholder={loadError && !isRetrying ? "포맷 없음" : "포맷 불러오는 중…"} />
               </SelectTrigger>
