@@ -1,20 +1,46 @@
-import type { AUDIO_FORMATS, TTS_MODELS } from "@/lib/tts-options";
+import type { AUDIO_CODECS } from "@/lib/tts-options";
 
-export type TTSModel = keyof typeof TTS_MODELS;
-export type AudioFormat = keyof typeof AUDIO_FORMATS;
+export type AudioFormat = keyof typeof AUDIO_CODECS;
 
 export interface VoiceOption {
   value: string;
   label: string;
   korean: boolean;
+  previewUrl?: string;
+}
+
+export interface TTSModelOption {
+  value: string;
+  label: string;
+  maxCharacters: number;
+  supportsSpeed: boolean;
+  supportsSimilarity: boolean;
+  supportsStyle: boolean;
+  supportsSpeakerBoost: boolean;
+  supportsAudioTags: boolean;
+  stability: "continuous" | "preset";
+  deprecated: boolean;
+}
+
+export interface TTSCatalog {
+  models: TTSModelOption[];
+  formats: string[];
+}
+
+export interface TTSVoiceSettings {
+  stability?: number;
+  similarity_boost?: number;
+  style?: number;
+  use_speaker_boost?: boolean;
 }
 
 export interface TTSRequest {
   text: string;
-  model: TTSModel;
+  model: string;
   voice: string;
-  format?: AudioFormat;
+  format?: string;
   speed?: number;
+  voiceSettings?: TTSVoiceSettings;
 }
 
 export interface TTSHistoryItem {

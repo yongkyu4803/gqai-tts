@@ -4,6 +4,7 @@ import { useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Download, Volume2 } from "lucide-react";
+import { AUDIO_CODECS } from "@/lib/tts-options";
 import type { AudioFormat } from "@/types/tts";
 
 interface AudioPlayerProps {
@@ -40,8 +41,8 @@ export function AudioPlayer({ audioUrl, format }: AudioPlayerProps) {
           <h3 className="font-semibold">생성된 음성</h3>
         </div>
 
-        {format === "pcm" ? (
-          <p className="text-sm text-muted-foreground">PCM은 다운로드용 오디오입니다.</p>
+        {!AUDIO_CODECS[format].playable ? (
+          <p className="text-sm text-muted-foreground">{AUDIO_CODECS[format].label} 포맷은 다운로드용입니다.</p>
         ) : (
           <audio ref={audioRef} controls className="w-full" src={audioUrl}>
             브라우저에서 오디오 재생을 지원하지 않습니다.

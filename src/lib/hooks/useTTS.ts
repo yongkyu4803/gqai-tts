@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FORMAT } from "@/lib/tts-options";
+import { DEFAULT_FORMAT, resolveAudioFormat } from "@/lib/tts-options";
 import type { AudioFormat, TTSHistoryItem, TTSRequest } from "@/types/tts";
 
 interface GeneratedAudio {
@@ -9,7 +9,7 @@ interface GeneratedAudio {
   format: AudioFormat;
 }
 
-function saveHistory(request: TTSRequest, voiceLabel: string, format: AudioFormat) {
+function saveHistory(request: TTSRequest, voiceLabel: string, format: string) {
   try {
     const stored = JSON.parse(localStorage.getItem("tts-history") || "[]");
     const history = Array.isArray(stored) ? stored : [];
@@ -30,7 +30,7 @@ function saveHistory(request: TTSRequest, voiceLabel: string, format: AudioForma
   }
 }
 
-export function useTTS() {
+export function useTTS(onSessionExpired: () => void) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [audio, setAudio] = useState<GeneratedAudio | null>(null);
@@ -59,6 +59,11 @@ export function useTTS() {
         signal: controller.signal,
       });
 
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         setError(body?.error || "음성 생성에 실패했습니다.");
@@ -72,16 +77,21 @@ export function useTTS() {
         return;
       }
 
-      const format = request.format ?? DEFAULT_FORMAT;
-      setAudio({ url: URL.createObjectURL(blob), format });
-      saveHistory(request, voiceLabel, format);
+      const output = resolveAudioFormat(request.format ?? DEFAULT_FORMAT);
+      if (!output) {
+        setError("오디오 포맷을 확인할 수 없습니다.");
+        return;
+      }
+
+      setAudio({ url: URL.createObjectURL(blob), format: output.codec });
+      saveHistory(request, voiceLabel, output.id);
     } catch {
       if (!controller.signal.aborted) setError("음성 생성에 실패했습니다. 다시 시도해 주세요.");
     } finally {
       activeRequest.current = null;
       if (!controller.signal.aborted) setIsLoading(false);
     }
-  }, []);
+  }, [onSessionExpired]);
 
   return { isLoading, error, audio, generateSpeech, clearError };
 }

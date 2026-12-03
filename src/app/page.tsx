@@ -6,19 +6,20 @@ import { HistoryList } from "@/components/HistoryList";
 import PasswordAuth from "@/components/PasswordAuth";
 import { useTTS } from "@/lib/hooks/useTTS";
 import { toast } from "sonner";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 
 export default function Home() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const { isLoading, error, audio, generateSpeech, clearError } = useTTS();
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const handleSessionExpired = useCallback(() => setIsAuthenticated(false), []);
+  const { isLoading, error, audio, generateSpeech, clearError } = useTTS(handleSessionExpired);
 
   useEffect(() => {
-    // Check if user is already authenticated (from session storage)
-    const authenticated = sessionStorage.getItem("authenticated");
-    if (authenticated === "true") {
-      setIsAuthenticated(true);
-    }
+    const controller = new AbortController();
+    fetch("/api/auth", { signal: controller.signal })
+      .then((response) => { if (!controller.signal.aborted) setIsAuthenticated(response.ok); })
+      .catch(() => { if (!controller.signal.aborted) setIsAuthenticated(false); });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -28,13 +29,12 @@ export default function Home() {
     }
   }, [error, clearError]);
 
-  const handleAuthenticated = () => {
-    sessionStorage.setItem("authenticated", "true");
-    setIsAuthenticated(true);
-  };
+  if (isAuthenticated === null) {
+    return <main className="grid min-h-screen place-items-center"><p role="status">로그인 상태 확인 중…</p></main>;
+  }
 
   if (!isAuthenticated) {
-    return <PasswordAuth onAuthenticated={handleAuthenticated} />;
+    return <PasswordAuth onAuthenticated={() => setIsAuthenticated(true)} />;
   }
 
   return (
@@ -55,7 +55,7 @@ export default function Home() {
           </div>
 
           {/* TTS Form */}
-          <TTSForm onSubmit={generateSpeech} isLoading={isLoading} />
+          <TTSForm onSubmit={generateSpeech} onSessionExpired={handleSessionExpired} isLoading={isLoading} />
 
           {/* Audio Player */}
           {audio && (

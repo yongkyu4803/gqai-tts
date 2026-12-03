@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { hasSession } from "@/lib/auth";
 import { elevenLabsFetch } from "@/lib/elevenlabs";
 import type { VoiceOption } from "@/types/tts";
 
@@ -8,9 +9,8 @@ export const dynamic = "force-dynamic";
 interface ElevenLabsVoice {
   voice_id: string;
   name: string;
-  category: string;
   labels?: Record<string, string>;
-  sharing?: { status?: string; public_owner_id?: string } | null;
+  preview_url?: string | null;
   verified_languages?: { language: string }[];
 }
 
@@ -20,7 +20,11 @@ interface ElevenLabsVoicePage {
   next_page_token?: string | null;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  if (!hasSession(request)) {
+    return NextResponse.json({ error: "로그인해 주세요." }, { status: 401 });
+  }
+
   const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
   if (!apiKey) {
     return NextResponse.json({ error: "ElevenLabs API 키가 설정되지 않았습니다." }, { status: 503 });
@@ -45,13 +49,11 @@ export async function GET() {
 
       const page: ElevenLabsVoicePage = await response.json();
       for (const voice of page.voices) {
-        const isLibraryVoice = voice.sharing?.status === "copied" && voice.sharing.public_owner_id;
-        if (voice.category !== "premade" && !isLibraryVoice) continue;
-
         options.push({
           value: voice.voice_id,
           label: voice.name,
           korean: voice.labels?.language === "ko" || Boolean(voice.verified_languages?.some(({ language }) => language === "ko")),
+          previewUrl: voice.preview_url?.startsWith("https://") ? voice.preview_url : undefined,
         });
       }
 

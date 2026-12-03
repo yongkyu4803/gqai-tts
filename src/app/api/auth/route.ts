@@ -1,34 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createSessionToken, hasSession, passwordMatches, SESSION_COOKIE, SESSION_SECONDS } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+export async function GET(request: NextRequest) {
+  return new NextResponse(null, {
+    status: hasSession(request) ? 204 : 401,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 export async function POST(request: NextRequest) {
-  try {
-    const { password } = await request.json();
+  const body = await request.json().catch(() => null);
+  const password = process.env.APP_PASSWORD;
 
-    const appPassword = process.env.APP_PASSWORD;
-
-    if (!appPassword) {
-      return NextResponse.json(
-        { error: "서버 설정 오류입니다." },
-        { status: 500 }
-      );
-    }
-
-    if (password === appPassword) {
-      return NextResponse.json({ success: true });
-    } else {
-      return NextResponse.json(
-        { error: "비밀번호가 올바르지 않습니다." },
-        { status: 401 }
-      );
-    }
-  } catch (error) {
-    console.error("Auth API Error:", error);
-    return NextResponse.json(
-      { error: "인증 중 오류가 발생했습니다." },
-      { status: 500 }
-    );
+  if (!password) {
+    return NextResponse.json({ error: "서버에 APP_PASSWORD가 설정되지 않았습니다." }, { status: 503 });
   }
+
+  if (!passwordMatches(body?.password, password)) {
+    return NextResponse.json({ error: "비밀번호가 올바르지 않습니다." }, { status: 401 });
+  }
+
+  const response = NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+  response.cookies.set(SESSION_COOKIE, createSessionToken(password), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_SECONDS,
+  });
+  return response;
 }

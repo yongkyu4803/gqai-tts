@@ -4,7 +4,14 @@ import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Clock, Mic2 } from "lucide-react";
+import { AUDIO_CODECS, resolveAudioFormat } from "@/lib/tts-options";
 import type { TTSHistoryItem } from "@/types/tts";
+
+function formatLabel(value: string) {
+  const output = resolveAudioFormat(value);
+  if (!output || !value.includes("_")) return value.toUpperCase();
+  return `${AUDIO_CODECS[output.codec].label} · ${output.label}`;
+}
 
 export function HistoryList() {
   const [history, setHistory] = useState<TTSHistoryItem[]>([]);
@@ -64,7 +71,7 @@ export function HistoryList() {
                   {item.voiceLabel ?? item.voice}
                 </Badge>
                 <Badge variant="outline" className="text-xs">
-                  {item.format.toUpperCase()}
+                  {formatLabel(item.format)}
                 </Badge>
                 <Badge variant="outline" className="text-xs">
                   {item.speed}x 속도
